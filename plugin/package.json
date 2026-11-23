@@ -1,0 +1,11 @@
+{
+  "name": "lampa-nas-downloader-plugin",
+  "private": true,
+  "description": "Tests for the Lampa plugin served by the NAS downloader",
+  "scripts": {
+    "test": "node --test \"test/*.test.js\""
+  },
+  "devDependencies": {
+    "acorn": "^8.14.0"
+  }
+}

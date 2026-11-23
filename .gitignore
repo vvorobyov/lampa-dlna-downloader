@@ -1,0 +1,19 @@
+docs/superpowers/
+spike/
+.superpowers/
+__pycache__/
+.venv/
+.pytest_cache/
+plugin/node_modules/
+*.sqlite3
+.local-data/
+.DS_Store
+*.egg-info/
+
+# Local settings (copy from env.example)
+.env
+# Default host folders for media and state
+/data/
+
+# IDE settings
+.idea/

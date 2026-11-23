@@ -1,0 +1,36 @@
+services:
+  downloader:
+    build: .
+    image: lampa-nas-downloader
+    user: "${PUID:-1000}:${PGID:-1000}"
+    # A real init reaps helpers (aria2c, ffmpeg) orphaned when a download is killed.
+    init: true
+    ports:
+      - "8787:8787"
+    volumes:
+      - "${MEDIA_HOST_DIR:-./data/media}:/media"
+      - "${STATE_HOST_DIR:-./data/state}:/state"
+    environment:
+      MEDIA_DIR: /media
+      STATE_DIR: /state
+      MOVIES_SUBDIR: "${MOVIES_SUBDIR:-Фильмы}"
+      TV_SUBDIR: "${TV_SUBDIR:-Сериалы}"
+      PORT: "8787"
+      PUBLIC_URL: "${PUBLIC_URL:-}"
+      LAMPAC_URL: "${LAMPAC_URL:-}"
+      MAX_PARALLEL: "${MAX_PARALLEL:-1}"
+      FRAGMENTS: "${FRAGMENTS:-8}"
+      CONNECTIONS: "${CONNECTIONS:-8}"
+      API_TOKEN: "${API_TOKEN:-}"
+      KEEP_FINISHED_DAYS: "${KEEP_FINISHED_DAYS:-14}"
+    restart: unless-stopped
+
+  lampac:
+    image: ghcr.io/lampac-nextgen/lampac
+    ports:
+      - "9118:9118"
+    shm_size: 1024mb
+    volumes:
+      - ./lampac/init.conf:/lampac/init.conf
+      - "${MEDIA_HOST_DIR:-./data/media}:/media"
+    restart: unless-stopped
