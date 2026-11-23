@@ -53,14 +53,15 @@ test('texts follow the Lampa language', () => {
 
   env.menuList.children[0].trigger('hover:enter');
   env.requests[env.requests.length - 1].respond(200, [
-    { id: 'A', status: 'downloading', display_name: 'A', progress: 42.7, speed_bps: 2621440, eta_seconds: 312 },
+    { id: 'A', status: 'downloading', display_name: 'A', progress: 42.7, speed_bps: 2621440, eta_seconds: 312,
+      downloaded_bytes: 524288000, total_bytes: 3167703040 },
     { id: 'B', status: 'failed', display_name: 'B', error: 'Недостаточно места на диске: свободно 1.5 ГБ, нужно 4.0 ГБ',
       error_code: 'no_space', error_params: { free: '1.5', need: '4.0' } },
     { id: 'C', status: 'failed', display_name: 'C', error: 'ERROR: odd', error_code: null, error_params: {} },
   ]);
   const rows = env.lastScreen().render().findAll('lnd-downloads__item').map((r) => r.text());
   assert.deepEqual(rows, [
-    'A · Downloading · 42% · 2.5 MB/s · 05:12 left',
+    'A · Downloading · 42% · 500 MB / 2.95 GB · 2.5 MB/s · 05:12 left',
     'B · Error: Not enough disk space: 1.5 GB free, 4.0 GB needed',
     'C · Error: ERROR: odd',
   ]);

@@ -122,22 +122,24 @@ test('renders russian statuses', () => {
   const env = openScreen();
   lastDownloadRequest(env).respond(200, [
     task({ id: 'A', status: 'queued', display_name: 'A' }),
-    task({ id: 'B', status: 'downloading', display_name: 'B', progress: 42.7, speed_bps: 2621440, eta_seconds: 312 }),
+    task({ id: 'B', status: 'downloading', display_name: 'B', progress: 42.7, speed_bps: 2621440, eta_seconds: 312,
+      downloaded_bytes: 1342177280, total_bytes: 3167703040 }),
     task({ id: 'C', status: 'processing', display_name: 'C', progress: 100 }),
-    task({ id: 'D', status: 'done', display_name: 'D', progress: 100 }),
+    task({ id: 'D', status: 'done', display_name: 'D', progress: 100, downloaded_bytes: 3243470312, total_bytes: 3243470312 }),
     task({ id: 'E', status: 'failed', display_name: 'E', error: EXPIRED }),
     task({ id: 'F', status: 'canceled', display_name: 'F' }),
-    task({ id: 'G', status: 'downloading', display_name: 'G', progress: 5, speed_bps: 1048576, eta_seconds: 3725 }),
+    task({ id: 'G', status: 'downloading', display_name: 'G', progress: 5, speed_bps: 1048576, eta_seconds: 3725,
+      downloaded_bytes: 891289600, total_bytes: null }),
     task({ id: 'H', status: 'deleting', display_name: 'H', progress: 30 }),
   ]);
   assert.deepEqual(rowTexts(env), [
     'A · В очереди · 0%',
-    'B · Загружается · 42% · 2.5 МБ/с · осталось 05:12',
+    'B · Загружается · 42% · 1.25 ГБ / 2.95 ГБ · 2.5 МБ/с · осталось 05:12',
     'C · Обработка · 100%',
-    'D · Готово',
+    'D · Готово · 3.02 ГБ',
     'E · Ошибка: ' + EXPIRED,
     'F · Отменено',
-    'G · Загружается · 5% · 1.0 МБ/с · осталось 1:02:05',
+    'G · Загружается · 5% · 850 МБ · 1.0 МБ/с · осталось 1:02:05',
     'H · Удаляется',
   ]);
   assert.ok(rowTexts(env)[4].indexOf('Ошибка: Ссылка устарела, отправьте заново из Lampa') !== -1);
@@ -394,4 +396,12 @@ test('the header button is added once, when the app is ready', () => {
   env.reload();
   env.sendApp('ready');
   assert.equal(env.headActions.children.filter(function (c) { return c.hasClass('lnd-head-button'); }).length, 1);
+});
+
+test('a total below a gigabyte is shown in megabytes', () => {
+  const env = openScreen();
+  lastDownloadRequest(env).respond(200, [
+    task({ status: 'downloading', display_name: 'X', progress: 50, downloaded_bytes: 262144000, total_bytes: 524288000 }),
+  ]);
+  assert.deepEqual(rowTexts(env), ['X · Загружается · 50% · 250 МБ / 500 МБ']);
 });

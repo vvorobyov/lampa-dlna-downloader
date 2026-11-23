@@ -38,6 +38,8 @@
     status_deleting: { ru: "Удаляется", en: "Deleting", uk: "Видаляється", be: "Выдаляецца", zh: "删除中", pt: "Excluindo", bg: "Изтрива се", he: "נמחק", cs: "Odstraňuje se", ro: "Se șterge", fr: "Suppression", pl: "Usuwanie", es: "Eliminando" },
     card_done: { ru: "готово", en: "ready", uk: "готово", be: "гатова", zh: "已就绪", pt: "pronto", bg: "готово", he: "מוכן", cs: "hotovo", ro: "gata", fr: "prêt", pl: "gotowe", es: "listo" },
     still_downloading: { ru: "Ещё качается: {percent}%", en: "Still downloading: {percent}%", uk: "Ще завантажується: {percent}%", be: "Яшчэ спампоўваецца: {percent}%", zh: "仍在下载：{percent}%", pt: "Ainda baixando: {percent}%", bg: "Още се изтегля: {percent}%", he: "עדיין בהורדה: {percent}%", cs: "Ještě se stahuje: {percent}%", ro: "Încă se descarcă: {percent}%", fr: "Encore en téléchargement : {percent}%", pl: "Wciąż pobierane: {percent}%", es: "Aún descargando: {percent}%" },
+    size_mb: { ru: "{value} МБ", en: "{value} MB", uk: "{value} МБ", be: "{value} МБ", zh: "{value} MB", pt: "{value} MB", bg: "{value} МБ", he: "{value} MB", cs: "{value} MB", ro: "{value} MB", fr: "{value} Mo", pl: "{value} MB", es: "{value} MB" },
+    size_gb: { ru: "{value} ГБ", en: "{value} GB", uk: "{value} ГБ", be: "{value} ГБ", zh: "{value} GB", pt: "{value} GB", bg: "{value} ГБ", he: "{value} GB", cs: "{value} GB", ro: "{value} GB", fr: "{value} Go", pl: "{value} GB", es: "{value} GB" },
     speed: { ru: "{value} МБ/с", en: "{value} MB/s", uk: "{value} МБ/с", be: "{value} МБ/с", zh: "{value} MB/s", pt: "{value} MB/s", bg: "{value} МБ/с", he: "{value} MB/s", cs: "{value} MB/s", ro: "{value} MB/s", fr: "{value} Mo/s", pl: "{value} MB/s", es: "{value} MB/s" },
     eta: { ru: "осталось {time}", en: "{time} left", uk: "залишилось {time}", be: "засталося {time}", zh: "剩余 {time}", pt: "faltam {time}", bg: "остават {time}", he: "נותרו {time}", cs: "zbývá {time}", ro: "mai rămân {time}", fr: "{time} restant", pl: "pozostało {time}", es: "quedan {time}" },
     settings_title: { ru: "DLNA загрузки", en: "DLNA downloads", uk: "DLNA завантаження", be: "DLNA загрузкі", zh: "DLNA 下载", pt: "Downloads DLNA", bg: "DLNA изтегляния", he: "הורדות DLNA", cs: "Stahování DLNA", ro: "Descărcări DLNA", fr: "Téléchargements DLNA", pl: "Pobieranie DLNA", es: "Descargas DLNA" },
@@ -476,10 +478,30 @@
   }
 
   // One line per download: name · status, and for running ones progress, speed and time left.
+  // A byte count for people: whole megabytes below 1 GB, gigabytes with two decimals above.
+  function formatSize(bytes) {
+    if (bytes >= 1073741824) return t('size_gb', { value: (bytes / 1073741824).toFixed(2) });
+    return t('size_mb', { value: String(Math.round(bytes / 1048576)) });
+  }
+
+  // "1.25 ГБ / 2.95 ГБ" while the total is known, just what has arrived otherwise.
+  function sizeText(task) {
+    if (!isNumber(task.downloaded_bytes)) return null;
+    if (isNumber(task.total_bytes) && task.total_bytes > 0) {
+      return formatSize(task.downloaded_bytes) + ' / ' + formatSize(task.total_bytes);
+    }
+    return task.downloaded_bytes > 0 ? formatSize(task.downloaded_bytes) : null;
+  }
+
   function taskLine(task) {
     var parts = [task.display_name || '', statusText(task)];
+    if (task.status === 'done' && isNumber(task.downloaded_bytes) && task.downloaded_bytes > 0) {
+      parts.push(formatSize(task.downloaded_bytes));
+    }
     if (ACTIVE_STATUSES[task.status]) {
       if (isNumber(task.progress)) parts.push(Math.floor(task.progress) + '%');
+      var size = sizeText(task);
+      if (size) parts.push(size);
       if (isNumber(task.speed_bps)) parts.push(t('speed', { value: (task.speed_bps / 1048576).toFixed(1) }));
       if (isNumber(task.eta_seconds)) parts.push(t('eta', { time: formatEta(task.eta_seconds) }));
     }
