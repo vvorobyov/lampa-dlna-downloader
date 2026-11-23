@@ -484,13 +484,13 @@
     return t('size_mb', { value: String(Math.round(bytes / 1048576)) });
   }
 
-  // "1.25 ГБ / 2.95 ГБ" while the total is known, just what has arrived otherwise.
+  // "1.25 ГБ / 2.95 ГБ"; "850 МБ / ?" while the total is not known yet.
   function sizeText(task) {
     if (!isNumber(task.downloaded_bytes)) return null;
     if (isNumber(task.total_bytes) && task.total_bytes > 0) {
       return formatSize(task.downloaded_bytes) + ' / ' + formatSize(task.total_bytes);
     }
-    return task.downloaded_bytes > 0 ? formatSize(task.downloaded_bytes) : null;
+    return task.downloaded_bytes > 0 ? formatSize(task.downloaded_bytes) + ' / ?' : null;
   }
 
   function taskLine(task) {
