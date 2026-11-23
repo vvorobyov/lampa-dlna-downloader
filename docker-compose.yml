@@ -1,7 +1,7 @@
 services:
   downloader:
     build: .
-    image: lampa-nas-downloader
+    image: lampa-dlna-downloader
     user: "${PUID:-1000}:${PGID:-1000}"
     # A real init reaps helpers (aria2c, ffmpeg) orphaned when a download is killed.
     init: true
@@ -27,6 +27,22 @@ services:
 
   lampac:
     image: ghcr.io/lampac-nextgen/lampac
+    # Lampac runs as PUID:PGID too: on a NAS whose folders are guarded by ACLs (Synology),
+    # only that user may read the library. The image's own files belong to its user 1000,
+    # so the container starts as root, hands what is not yet theirs to PUID:PGID (except the
+    # mounted init.conf, a host file) and then starts Lampac as that user.
+    user: "0:0"
+    environment:
+      PUID: "${PUID:-1000}"
+      PGID: "${PGID:-1000}"
+      HOME: /lampac
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        find /lampac -path /lampac/init.conf -prune -o \( ! -user "$$PUID" -o ! -group "$$PGID" \)
+        -exec chown -h "$$PUID:$$PGID" {} +
+        && exec setpriv --reuid="$$PUID" --regid="$$PGID" --clear-groups /usr/share/dotnet/dotnet Core.dll
     ports:
       - "9118:9118"
     shm_size: 1024mb

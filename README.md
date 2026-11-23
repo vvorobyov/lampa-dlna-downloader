@@ -36,7 +36,7 @@ The other variables are described in `env.example` and in the table below. Compo
 
 ### 2. Folders and permissions
 
-The container writes to the folders as `PUID:PGID`, so it must own them:
+Both containers (the downloader and Lampac) run as `PUID:PGID`, so that user must own the folders. Lampac starts as root only to hand its own files over to that user. This also works on a NAS whose folders are guarded by ACLs (Synology): the owner already has access, nothing else needs to be opened.
 
 ```bash
 mkdir -p "<MEDIA_HOST_DIR>" "<STATE_HOST_DIR>"
