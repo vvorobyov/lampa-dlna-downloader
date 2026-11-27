@@ -290,20 +290,21 @@ async def retry_download(task_id: str, request: Request) -> Response:
 
 
 @router.delete("/{task_id}", status_code=204)
-async def delete_download(task_id: str, request: Request) -> Response:
+async def delete_download(task_id: str, request: Request, files: bool = False) -> Response:
     db = _db(request)
     task = _visible(db, task_id)
     if task is None:
         return _not_found()
-    if task.status is Status.done:
+    if task.status is Status.done and not files:
         # The record stays, hidden from the list: the card button and the library still need
-        # it to find the file, and the file in the media folder is never touched here.
+        # it to find the file, and the file in the media folder is not touched. Asked with
+        # `files`, a finished download goes whole below, its file included.
         db.update(task_id, hidden=True)
         return Response(status_code=204)
-    # Anything unfinished is removed whole: the download is stopped, its partial files,
+    # Anything else is removed whole: the download is stopped, its partial files,
     # empty folders and metadata deleted, and the record last. The answer does not wait for
     # that; the task shows as "deleting" until it is gone.
-    await _worker(request).delete(task_id, wait=False)
+    await _worker(request).delete(task_id, wait=False, files=files)
     return Response(status_code=204)
 
 

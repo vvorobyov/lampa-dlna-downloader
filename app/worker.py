@@ -34,7 +34,7 @@ from app.downloader import (
     parse_progress_line,
 )
 from app.logs import get_logger, redact_text, redact_url
-from app.naming import existing_final
+from app.naming import PathEscapeError, existing_final, resolve_inside
 from app.streams import Source, StreamType, choose_source, detect_stream_type
 from app.urlguard import HostLookupFailed, LinkExpired, Resolver, UrlRejected, default_resolver, preflight
 
@@ -276,16 +276,17 @@ class Worker:
         """Tasks with a running job or a deleted download whose files are still being removed."""
         return set(self._jobs) | set(self._cleanups)
 
-    async def delete(self, task_id: str, *, wait: bool = True) -> TaskRecord | None:
+    async def delete(self, task_id: str, *, wait: bool = True, files: bool = False) -> TaskRecord | None:
         """Remove a task that has not finished: stop its download, then delete its partial
         files, the folders it left empty and their metadata, and the record last.
 
-        A finished task is left as it is. Returns the task as it is now. The task is marked
+        A finished task is left as it is, unless `files` is set: then it goes the same way,
+        its file in the library included. Returns the task as it is now. The task is marked
         `deleting` first, so a restart finishes the removal. With `wait=False` it returns
         right after that and the removal goes on in the background.
         """
         record = self._db.get(task_id)
-        if record is None or record.status is Status.done:
+        if record is None or (record.status is Status.done and not files):
             return record
         if record.status is not Status.deleting:
             # Written first, with nothing awaited before the job is told to stop, so the job
@@ -328,10 +329,19 @@ class Worker:
     def _remove_task_leftovers(self, task: TaskRecord) -> None:
         """Files and folders an unfinished task may have left in the library, and their metadata.
 
-        Only what nothing else uses goes: a file a finished task owns, a folder that is not
-        empty and the metadata of a folder that still exists all stay.
+        A finished task removed with its file has that file recorded; it goes too, if it is
+        inside the library. Only what nothing else uses goes: a file a finished task owns, a
+        folder that is not empty and the metadata of a folder that still exists all stay.
         """
         media = self._settings.media_dir
+        if task.final_path:
+            try:
+                final = resolve_inside(media, task.final_path)
+            except PathEscapeError:
+                log.warning("final file outside the library left in place", extra={"task_id": task.id})
+            else:
+                if final.is_file() and not self._db.owns_file(task.final_path):
+                    _remove_path(final)
         if task.rel_dir and task.final_stem:
             # A file moved into the library just as the task was stopped, before it was marked done.
             for ext in FINAL_EXTENSIONS:

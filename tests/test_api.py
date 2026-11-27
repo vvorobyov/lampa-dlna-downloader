@@ -417,6 +417,45 @@ async def test_delete_done_hides_it_and_keeps_file_and_library(client, db, setti
     assert again.status_code == 409 and again.json()["detail"] == f"Уже скачано: {rel}"
 
 
+async def finished_movie(client, db, settings, body):
+    task = (await client.post("/api/downloads", json=body)).json()
+    record = db.get(task["id"])
+    rel = f"{record.rel_dir}/{record.final_stem}.mp4"
+    final = settings.media_dir / rel
+    final.parent.mkdir(parents=True)
+    final.write_bytes(b"x")
+    finish(db, task["id"], final_path=rel)
+    return task, final
+
+
+async def test_delete_done_with_files_removes_file_record_and_library(client, db, settings):
+    body = {**MOVIE, "tmdb_id": 42}
+    task, final = await finished_movie(client, db, settings, body)
+    r = await client.delete(f"/api/downloads/{task['id']}", params={"files": "true"})
+    assert r.status_code == 204
+    await wait_until(lambda: db.get(task["id"]) is None)
+    assert not final.exists() and not final.parent.exists()
+    assert (await client.get("/api/library", params={"tmdb_id": 42, "media_type": "movie"})).json() == []
+    # Nothing is left on disk, so the same film can be downloaded again.
+    assert (await client.post("/api/downloads", json=body)).status_code == 202
+
+
+async def test_delete_with_files_twice(client, db, settings):
+    task, final = await finished_movie(client, db, settings, MOVIE)
+    first = await client.delete(f"/api/downloads/{task['id']}", params={"files": "true"})
+    second = await client.delete(f"/api/downloads/{task['id']}", params={"files": "true"})
+    assert first.status_code == 204 and second.status_code in (204, 404)
+    await wait_until(lambda: db.get(task["id"]) is None)
+    assert not final.exists()
+
+
+async def test_delete_failed_with_files_same_as_plain(client, db):
+    task = (await client.post("/api/downloads", json=MOVIE)).json()
+    finish(db, task["id"], Status.failed, error="boom")
+    assert (await client.delete(f"/api/downloads/{task['id']}", params={"files": "true"})).status_code == 204
+    await wait_until(lambda: db.get(task["id"]) is None)
+
+
 async def test_delete_failed_removes_record(client, db):
     task = (await client.post("/api/downloads", json=MOVIE)).json()
     finish(db, task["id"], Status.failed, error="boom")

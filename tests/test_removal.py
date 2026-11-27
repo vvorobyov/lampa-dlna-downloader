@@ -128,3 +128,79 @@ async def test_a_crash_before_the_record_goes_keeps_it_marked(settings, db):
     # Files are gone; the record is still there, marked, for the next start to finish.
     assert not temp_dir(settings, task.id).exists()
     assert db.get(task.id).status is Status.deleting
+
+
+def done_episode(db, media, stem, ext="mkv"):
+    task = show_task(db, stem=stem, status=Status.done)
+    rel = f"{SHOW_DIR}/{stem}.{ext}"
+    (media / SHOW_DIR).mkdir(parents=True, exist_ok=True)
+    (media / rel).write_bytes(b"video")
+    return db.update(task.id, final_path=rel)
+
+
+async def test_done_task_with_files_leaves_nothing_behind(settings, db):
+    media = settings.media_dir
+    task = done_episode(db, media, "Шоу S01E02")
+    meta = write_meta(media, task)
+
+    await Worker(db, settings).delete(task.id, files=True)
+
+    assert db.get(task.id) is None
+    assert not (media / "Сериалы" / "Шоу (2020)").exists()
+    assert (media / "Сериалы").is_dir()
+    assert [p for p in meta if p.exists()] == []
+
+
+async def test_done_episode_with_files_keeps_sibling(settings, db):
+    media = settings.media_dir
+    keep = done_episode(db, media, "Шоу S01E01")
+    task = done_episode(db, media, "Шоу S01E02")
+    meta = write_meta(media, task)
+
+    await Worker(db, settings).delete(task.id, files=True)
+
+    assert not (media / SHOW_DIR / "Шоу S01E02.mkv").exists()
+    assert (media / SHOW_DIR / "Шоу S01E01.mkv").exists()
+    assert db.get(keep.id).status is Status.done
+    assert all(p.exists() for p in meta)
+
+
+async def test_done_with_files_when_file_already_gone(settings, db):
+    task = done_episode(db, settings.media_dir, "Шоу S01E02")
+    (settings.media_dir / task.final_path).unlink()
+
+    await Worker(db, settings).delete(task.id, files=True)
+
+    assert db.get(task.id) is None
+
+
+async def test_done_with_escaping_final_path_touches_nothing_outside(settings, db):
+    outside = settings.media_dir.parent / "outside.mkv"
+    outside.write_bytes(b"keep")
+    task = show_task(db, status=Status.done)
+    db.update(task.id, final_path="../outside.mkv")
+
+    await Worker(db, settings).delete(task.id, files=True)
+
+    assert outside.exists()
+    assert db.get(task.id) is None
+
+
+async def test_interrupted_removal_of_done_task_deletes_file(settings, db):
+    media = settings.media_dir
+    task = done_episode(db, media, "Шоу S01E02")
+    # A previous run started removing this finished download with its file and stopped midway.
+    db.update(task.id, status=Status.deleting)
+
+    worker = Worker(db, settings)
+    await worker.start()
+    try:
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + 5
+        while db.get(task.id) is not None:
+            assert loop.time() < deadline, "removal did not resume"
+            await asyncio.sleep(0.01)
+    finally:
+        await worker.stop()
+    assert not (media / task.final_path).exists()
+    assert not (media / "Сериалы" / "Шоу (2020)").exists()
