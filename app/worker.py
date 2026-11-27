@@ -277,8 +277,8 @@ class Worker:
         return set(self._jobs) | set(self._cleanups)
 
     async def delete(self, task_id: str, *, wait: bool = True, files: bool = False) -> TaskRecord | None:
-        """Remove a task that has not finished: stop its download, then delete its partial
-        files, the folders it left empty and their metadata, and the record last.
+        """Remove a task: stop its download, then delete its partial files, the folders it
+        left empty and their metadata, and the record last.
 
         A finished task is left as it is, unless `files` is set: then it goes the same way,
         its file in the library included. Returns the task as it is now. The task is marked

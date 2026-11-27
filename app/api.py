@@ -134,6 +134,7 @@ def task_out(task: TaskRecord, settings: Settings) -> dict[str, Any]:
         "season": task.season,
         "episode": task.episode,
         "voice_name": task.voice_name,
+        "title": task.title,
         "original_title": task.original_title,
     }
 

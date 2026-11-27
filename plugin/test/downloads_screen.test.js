@@ -242,14 +242,34 @@ test('open card is offered only with tmdb data', () => {
 });
 
 test('open card pushes the Lampa full card', () => {
-  const env = actionTitles(null, { status: 'downloading', tmdb_id: 100088, media_type: 'tv' }).env;
+  const env = actionTitles(null, { status: 'downloading', tmdb_id: 100088, media_type: 'tv', title: 'Одни из нас', original_title: null }).env;
   env.choose('Открыть карточку');
   const calls = env.Lampa.Activity.push.calls;
   assert.deepEqual(plain(calls[calls.length - 1][0]), {
-    url: '', component: 'full', id: 100088, method: 'tv', source: 'tmdb',
-    card: { id: 100088, source: 'tmdb' },
+    url: '', component: 'full', id: 100088, method: 'tv', source: 'tmdb', title: 'Одни из нас',
+    card: { id: 100088, source: 'tmdb', name: 'Одни из нас' },
   });
   assert.equal(env.requests.filter(function (r) { return r.method === 'DELETE'; }).length, 0);
+});
+
+test('open card of a movie carries its titles', () => {
+  const env = actionTitles(null, { status: 'done', title: 'Дюна: Часть вторая', original_title: 'Dune: Part Two' }).env;
+  env.choose('Открыть карточку');
+  const calls = env.Lampa.Activity.push.calls;
+  assert.deepEqual(plain(calls[calls.length - 1][0]), {
+    url: '', component: 'full', id: 693134, method: 'movie', source: 'tmdb', title: 'Дюна: Часть вторая',
+    card: { id: 693134, source: 'tmdb', title: 'Дюна: Часть вторая', original_title: 'Dune: Part Two' },
+  });
+});
+
+test('a delete answered "not found" just refreshes the list', () => {
+  const env = actionTitles(null, { id: 'T9', status: 'done' }).env;
+  env.choose('Удалить вместе с файлом');
+  env.choose('Удалить файл');
+  const before = downloadRequests(env).length;
+  env.requests[env.requests.length - 1].respond(404, { detail: 'Задача не найдена' });
+  assert.deepEqual(env.notices(), []);
+  assert.equal(downloadRequests(env).length, before + 1);
 });
 
 test('delete with file asks first and sends files=true only on yes', () => {

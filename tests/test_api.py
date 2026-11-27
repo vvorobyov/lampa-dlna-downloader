@@ -230,9 +230,10 @@ async def test_task_out_shape(client, db, settings):
     assert set(task) == {
         "id", "status", "display_name", "progress", "downloaded_bytes", "total_bytes", "speed_bps",
         "eta_seconds", "current_path", "final_path", "error", "created_at", "finished_at",
-        "media_type", "tmdb_id", "season", "episode", "voice_name", "original_title",
+        "media_type", "tmdb_id", "season", "episode", "voice_name", "title", "original_title",
         "error_code", "error_params",
     }
+    assert task["title"] == MOVIE["title"]
     assert "secret" not in str(task)
     assert task["created_at"].endswith("Z") and task["finished_at"] is None
     assert datetime.fromisoformat(task["created_at"]).tzinfo is not None

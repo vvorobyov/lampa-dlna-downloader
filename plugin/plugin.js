@@ -534,17 +534,21 @@
     return card.concat(remove);
   }
 
-  // Opens the movie or show page in Lampa, the way its own lists open a TMDB card.
+  // Opens the movie or show page in Lampa, the way its own lists open a TMDB card. The
+  // titles are there before the card loads, for the header and for other plugins.
   function openCard(task) {
+    var card = { id: task.tmdb_id, source: 'tmdb' };
+    var activity = { url: '', component: 'full', id: task.tmdb_id, method: task.media_type, source: 'tmdb' };
+    if (typeof task.title === 'string' && task.title) {
+      activity.title = task.title;
+      card[task.media_type === 'tv' ? 'name' : 'title'] = task.title;
+    }
+    if (typeof task.original_title === 'string' && task.original_title) {
+      card[task.media_type === 'tv' ? 'original_name' : 'original_title'] = task.original_title;
+    }
+    activity.card = card;
     try {
-      Lampa.Activity.push({
-        url: '',
-        component: 'full',
-        id: task.tmdb_id,
-        method: task.media_type,
-        source: 'tmdb',
-        card: { id: task.tmdb_id, source: 'tmdb' }
-      });
+      Lampa.Activity.push(activity);
     } catch (e) {
       notify(t('not_found'));
     }
@@ -685,7 +689,11 @@
     function changeTask(method, path) {
       request(method, path, null, function () {
         load();
-      }, reportAnswer);
+      }, function (status, json) {
+        // A task already gone, by a second tap or a removal that just finished: nothing to report.
+        if (method === 'DELETE' && status === 404) load();
+        else reportAnswer(status, json);
+      });
     }
 
     function makeRow(id) {

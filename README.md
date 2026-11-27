@@ -134,7 +134,7 @@ Set in `.env` (template: `env.example`). `MEDIA_DIR`, `STATE_DIR` and `PORT` are
 | `FRAGMENTS` | `8` | Parallel HLS fragments |
 | `CONNECTIONS` | `8` | aria2 connections for direct files |
 | `API_TOKEN` | empty | API token (see the security warning) |
-| `KEEP_FINISHED_DAYS` | `14` | Days to keep failed and canceled tasks in the list (finished downloads stay, files are never deleted) |
+| `KEEP_FINISHED_DAYS` | `14` | Days to keep failed and canceled tasks in the list (finished downloads stay; this cleanup never deletes files) |
 
 ## Troubleshooting
 
