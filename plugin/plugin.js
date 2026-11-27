@@ -29,6 +29,11 @@
     retry: { ru: "Повторить", en: "Retry", uk: "Повторити", be: "Паўтарыць", zh: "重试", pt: "Tentar novamente", bg: "Опитай отново", he: "נסו שוב", cs: "Zkusit znovu", ro: "Reîncearcă", fr: "Réessayer", pl: "Ponów", es: "Reintentar" },
     cancel: { ru: "Отменить", en: "Cancel", uk: "Скасувати", be: "Адмяніць", zh: "取消", pt: "Cancelar", bg: "Отказ", he: "ביטול", cs: "Zrušit", ro: "Anulează", fr: "Annuler", pl: "Anuluj", es: "Cancelar" },
     remove: { ru: "Удалить из списка", en: "Remove from list", uk: "Видалити зі списку", be: "Выдаліць са спісу", zh: "从列表中移除", pt: "Remover da lista", bg: "Премахни от списъка", he: "הסרה מהרשימה", cs: "Odebrat ze seznamu", ro: "Elimină din listă", fr: "Retirer de la liste", pl: "Usuń z listy", es: "Quitar de la lista" },
+    open_card: { ru: "Открыть карточку", en: "Open card", uk: "Відкрити картку", be: "Адкрыць картку", zh: "打开详情页", pt: "Abrir ficha", bg: "Отвори картата", he: "פתיחת הכרטיס", cs: "Otevřít kartu", ro: "Deschide fișa", fr: "Ouvrir la fiche", pl: "Otwórz kartę", es: "Abrir ficha" },
+    remove_files: { ru: "Удалить вместе с файлом", en: "Delete with file", uk: "Видалити разом із файлом", be: "Выдаліць разам з файлам", zh: "连同文件一起删除", pt: "Excluir com o arquivo", bg: "Изтрий заедно с файла", he: "מחיקה יחד עם הקובץ", cs: "Smazat i se souborem", ro: "Șterge împreună cu fișierul", fr: "Supprimer avec le fichier", pl: "Usuń razem z plikiem", es: "Eliminar con el archivo" },
+    remove_files_confirm: { ru: "Удалить файл с диска?", en: "Delete the file from disk?", uk: "Видалити файл із диска?", be: "Выдаліць файл з дыска?", zh: "从磁盘删除文件？", pt: "Excluir o arquivo do disco?", bg: "Да се изтрие ли файлът от диска?", he: "למחוק את הקובץ מהדיסק?", cs: "Smazat soubor z disku?", ro: "Ștergi fișierul de pe disc?", fr: "Supprimer le fichier du disque ?", pl: "Usunąć plik z dysku?", es: "¿Eliminar el archivo del disco?" },
+    remove_files_yes: { ru: "Удалить файл", en: "Delete file", uk: "Видалити файл", be: "Выдаліць файл", zh: "删除文件", pt: "Excluir arquivo", bg: "Изтрий файла", he: "מחיקת הקובץ", cs: "Smazat soubor", ro: "Șterge fișierul", fr: "Supprimer le fichier", pl: "Usuń plik", es: "Eliminar archivo" },
+    remove_files_no: { ru: "Отмена", en: "Cancel", uk: "Скасувати", be: "Скасаваць", zh: "取消", pt: "Cancelar", bg: "Отказ", he: "ביטול", cs: "Zrušit", ro: "Anulează", fr: "Annuler", pl: "Anuluj", es: "Cancelar" },
     status_queued: { ru: "В очереди", en: "Queued", uk: "У черзі", be: "У чарзе", zh: "排队中", pt: "Na fila", bg: "На опашка", he: "בתור", cs: "Ve frontě", ro: "În coadă", fr: "En attente", pl: "W kolejce", es: "En cola" },
     status_downloading: { ru: "Загружается", en: "Downloading", uk: "Завантажується", be: "Спампоўваецца", zh: "下载中", pt: "Baixando", bg: "Изтегля се", he: "בהורדה", cs: "Stahuje se", ro: "Se descarcă", fr: "Téléchargement", pl: "Pobieranie", es: "Descargando" },
     status_processing: { ru: "Обработка", en: "Processing", uk: "Обробка", be: "Апрацоўка", zh: "处理中", pt: "Processando", bg: "Обработка", he: "בעיבוד", cs: "Zpracování", ro: "Procesare", fr: "Traitement", pl: "Przetwarzanie", es: "Procesando" },
@@ -508,17 +513,41 @@
     return parts.join(' · ');
   }
 
+  // A task sent from a TMDB card can open that card again.
+  function hasCard(task) {
+    return isNumber(task.tmdb_id) && (task.media_type === 'movie' || task.media_type === 'tv');
+  }
+
   function taskActions(task) {
     // Being removed: nothing left to do with it.
     if (task.status === 'deleting') return [];
-    if (ACTIVE_STATUSES[task.status]) return [{ title: t('cancel'), lnd_action: 'delete' }];
+    var card = hasCard(task) ? [{ title: t('open_card'), lnd_action: 'card' }] : [];
+    var remove = [{ title: t('remove'), lnd_action: 'delete' }];
+    if (ACTIVE_STATUSES[task.status]) return [{ title: t('cancel'), lnd_action: 'delete' }].concat(card);
     if (task.status === 'done') {
-      return [{ title: t('watch'), lnd_action: 'watch' }, { title: t('remove'), lnd_action: 'delete' }];
+      return [{ title: t('watch'), lnd_action: 'watch' }].concat(card, remove,
+        [{ title: t('remove_files'), lnd_action: 'remove_files' }]);
     }
     if (task.status === 'failed' || task.status === 'canceled') {
-      return [{ title: t('retry'), lnd_action: 'retry' }, { title: t('remove'), lnd_action: 'delete' }];
+      return [{ title: t('retry'), lnd_action: 'retry' }].concat(card, remove);
     }
-    return [{ title: t('remove'), lnd_action: 'delete' }];
+    return card.concat(remove);
+  }
+
+  // Opens the movie or show page in Lampa, the way its own lists open a TMDB card.
+  function openCard(task) {
+    try {
+      Lampa.Activity.push({
+        url: '',
+        component: 'full',
+        id: task.tmdb_id,
+        method: task.media_type,
+        source: 'tmdb',
+        card: { id: task.tmdb_id, source: 'tmdb' }
+      });
+    } catch (e) {
+      notify(t('not_found'));
+    }
   }
 
   // Plays a finished download: the library gives the address Lampac streams it from.
@@ -622,8 +651,30 @@
         onSelect: function (item) {
           restoreController('content');
           if (item.lnd_action === 'watch') watchTask(task);
+          else if (item.lnd_action === 'card') openCard(task);
           else if (item.lnd_action === 'retry') changeTask('POST', '/api/downloads/' + encodeURIComponent(task.id) + '/retry');
+          else if (item.lnd_action === 'remove_files') confirmRemoveFiles(task);
           else changeTask('DELETE', '/api/downloads/' + encodeURIComponent(task.id));
+        },
+        onBack: function () {
+          restoreController('content');
+        }
+      });
+    }
+
+    // Deleting the file cannot be undone, so it is asked once more.
+    function confirmRemoveFiles(task) {
+      Lampa.Select.show({
+        title: t('remove_files_confirm'),
+        items: [
+          { title: t('remove_files_yes'), lnd_action: 'yes' },
+          { title: t('remove_files_no'), lnd_action: 'no' }
+        ],
+        onSelect: function (item) {
+          restoreController('content');
+          if (item.lnd_action === 'yes') {
+            changeTask('DELETE', '/api/downloads/' + encodeURIComponent(task.id) + '?files=true');
+          }
         },
         onBack: function () {
           restoreController('content');

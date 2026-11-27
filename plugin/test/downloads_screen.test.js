@@ -161,8 +161,8 @@ test('a refresh asked for during a pending request runs after it', () => {
   assert.equal(downloadRequests(env).length, before + 1);
 });
 
-test('unknown statuses can only be removed', () => {
-  assert.deepEqual(actionTitles(null, { status: 'mystery' }).titles, ['Удалить из списка']);
+test('unknown statuses can only be removed or opened', () => {
+  assert.deepEqual(actionTitles(null, { status: 'mystery' }).titles, ['Открыть карточку', 'Удалить из списка']);
 });
 
 test('watch never offers the download menu, even for a foreign host', () => {
@@ -226,12 +226,64 @@ function actionTitles(env, fields) {
 }
 
 test('actions depend on status', () => {
-  assert.deepEqual(actionTitles(null, { status: 'done' }).titles, ['Смотреть', 'Удалить из списка']);
-  assert.deepEqual(actionTitles(null, { status: 'failed', error: 'x' }).titles, ['Повторить', 'Удалить из списка']);
-  assert.deepEqual(actionTitles(null, { status: 'canceled' }).titles, ['Повторить', 'Удалить из списка']);
-  assert.deepEqual(actionTitles(null, { status: 'queued' }).titles, ['Отменить']);
-  assert.deepEqual(actionTitles(null, { status: 'downloading' }).titles, ['Отменить']);
-  assert.deepEqual(actionTitles(null, { status: 'processing' }).titles, ['Отменить']);
+  assert.deepEqual(actionTitles(null, { status: 'done' }).titles,
+    ['Смотреть', 'Открыть карточку', 'Удалить из списка', 'Удалить вместе с файлом']);
+  assert.deepEqual(actionTitles(null, { status: 'failed', error: 'x' }).titles, ['Повторить', 'Открыть карточку', 'Удалить из списка']);
+  assert.deepEqual(actionTitles(null, { status: 'canceled' }).titles, ['Повторить', 'Открыть карточку', 'Удалить из списка']);
+  assert.deepEqual(actionTitles(null, { status: 'queued' }).titles, ['Отменить', 'Открыть карточку']);
+  assert.deepEqual(actionTitles(null, { status: 'downloading' }).titles, ['Отменить', 'Открыть карточку']);
+  assert.deepEqual(actionTitles(null, { status: 'processing' }).titles, ['Отменить', 'Открыть карточку']);
+});
+
+test('open card is offered only with tmdb data', () => {
+  const done = ['Смотреть', 'Удалить из списка', 'Удалить вместе с файлом'];
+  assert.deepEqual(actionTitles(null, { status: 'done', tmdb_id: null }).titles, done);
+  assert.deepEqual(actionTitles(null, { status: 'done', media_type: null }).titles, done);
+});
+
+test('open card pushes the Lampa full card', () => {
+  const env = actionTitles(null, { status: 'downloading', tmdb_id: 100088, media_type: 'tv' }).env;
+  env.choose('Открыть карточку');
+  const calls = env.Lampa.Activity.push.calls;
+  assert.deepEqual(plain(calls[calls.length - 1][0]), {
+    url: '', component: 'full', id: 100088, method: 'tv', source: 'tmdb',
+    card: { id: 100088, source: 'tmdb' },
+  });
+  assert.equal(env.requests.filter(function (r) { return r.method === 'DELETE'; }).length, 0);
+});
+
+test('delete with file asks first and sends files=true only on yes', () => {
+  const env = actionTitles(null, { id: 'T9', status: 'done' }).env;
+  env.choose('Удалить вместе с файлом');
+  assert.equal(env.lastSelect().title, 'Удалить файл с диска?');
+  assert.deepEqual(plain(env.lastSelect().items.map(function (i) { return i.title; })), ['Удалить файл', 'Отмена']);
+  env.choose('Отмена');
+  assert.equal(env.requests.filter(function (r) { return r.method === 'DELETE'; }).length, 0);
+  assert.equal(env.Lampa.Controller.toggle.calls.slice(-1)[0][0], 'content');
+
+  rows(env)[0].trigger('hover:enter');
+  env.choose('Удалить вместе с файлом');
+  env.back();
+  assert.equal(env.requests.filter(function (r) { return r.method === 'DELETE'; }).length, 0);
+  assert.equal(env.Lampa.Controller.toggle.calls.slice(-1)[0][0], 'content');
+
+  rows(env)[0].trigger('hover:enter');
+  env.choose('Удалить вместе с файлом');
+  env.choose('Удалить файл');
+  const del = env.requests[env.requests.length - 1];
+  assert.equal(del.method, 'DELETE');
+  assert.equal(del.url, 'http://nas:8787/api/downloads/T9?files=true');
+  const before = downloadRequests(env).length;
+  del.respond(204, '');
+  assert.equal(downloadRequests(env).length, before + 1);
+});
+
+test('delete with file on an unreachable server shows a notice', () => {
+  const env = actionTitles(null, { id: 'T9', status: 'done' }).env;
+  env.choose('Удалить вместе с файлом');
+  env.choose('Удалить файл');
+  env.requests[env.requests.length - 1].fail();
+  assert.deepEqual(env.notices(), ['DLNA-сервер недоступен']);
 });
 
 test('a task being deleted opens no actions', () => {
@@ -245,7 +297,8 @@ test('long press opens the same actions', () => {
   const env = openScreen();
   lastDownloadRequest(env).respond(200, [task({ status: 'done' })]);
   rows(env)[0].trigger('hover:long');
-  assert.deepEqual(plain(env.lastSelect().items.map(function (i) { return i.title; })), ['Смотреть', 'Удалить из списка']);
+  assert.deepEqual(plain(env.lastSelect().items.map(function (i) { return i.title; })),
+    ['Смотреть', 'Открыть карточку', 'Удалить из списка', 'Удалить вместе с файлом']);
   assert.equal(env.lastSelect().title, 'Дюна: Часть вторая (2024)');
 });
 
