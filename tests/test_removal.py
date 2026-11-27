@@ -204,3 +204,34 @@ async def test_interrupted_removal_of_done_task_deletes_file(settings, db):
         await worker.stop()
     assert not (media / task.final_path).exists()
     assert not (media / "Сериалы" / "Шоу (2020)").exists()
+
+
+async def test_done_with_files_unlinks_a_symlink_and_keeps_its_target(settings, db):
+    media = settings.media_dir
+    target = media / "Фильмы" / "Другое (2020)" / "Другое (2020).mkv"
+    target.parent.mkdir(parents=True)
+    target.write_bytes(b"original")
+    task = show_task(db, status=Status.done)
+    rel = f"{SHOW_DIR}/Шоу S01E02.mkv"
+    (media / SHOW_DIR).mkdir(parents=True)
+    (media / rel).symlink_to(target)
+    db.update(task.id, final_path=rel)
+
+    await Worker(db, settings).delete(task.id, files=True)
+
+    assert not (media / rel).is_symlink()
+    assert target.read_bytes() == b"original"
+    assert db.get(task.id) is None
+
+
+async def test_done_with_files_keeps_a_same_named_file_of_another_type(settings, db):
+    media = settings.media_dir
+    task = done_episode(db, media, "Шоу S01E02")
+    # The viewer's own copy under the same name.
+    mine = media / SHOW_DIR / "Шоу S01E02.mp4"
+    mine.write_bytes(b"mine")
+
+    await Worker(db, settings).delete(task.id, files=True)
+
+    assert not (media / task.final_path).exists()
+    assert mine.exists()

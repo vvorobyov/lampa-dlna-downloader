@@ -34,7 +34,7 @@ from app.downloader import (
     parse_progress_line,
 )
 from app.logs import get_logger, redact_text, redact_url
-from app.naming import PathEscapeError, existing_final, resolve_inside
+from app.naming import existing_final
 from app.streams import Source, StreamType, choose_source, detect_stream_type
 from app.urlguard import HostLookupFailed, LinkExpired, Resolver, UrlRejected, default_resolver, preflight
 
@@ -335,19 +335,23 @@ class Worker:
         """
         media = self._settings.media_dir
         if task.final_path:
-            try:
-                final = resolve_inside(media, task.final_path)
-            except PathEscapeError:
+            # Checked by the path alone: a symlink in its place is unlinked, never followed, so
+            # its target, wherever it is, stays.
+            rel = os.path.normpath(task.final_path)
+            if os.path.isabs(rel) or rel == os.pardir or rel.startswith(os.pardir + os.sep):
                 log.warning("final file outside the library left in place", extra={"task_id": task.id})
             else:
-                if final.is_file() and not self._db.owns_file(task.final_path):
+                final = media / rel
+                if (final.is_file() or final.is_symlink()) and not self._db.owns_file(task.final_path):
                     _remove_path(final)
-        if task.rel_dir and task.final_stem:
+        elif task.rel_dir and task.final_stem:
             # A file moved into the library just as the task was stopped, before it was marked done.
+            # A finished task knows its file, so files under the same name are left alone.
             for ext in FINAL_EXTENSIONS:
                 rel = f"{task.rel_dir}/{task.final_stem}.{ext}"
                 if (media / rel).is_file() and not self._db.owns_file(rel):
                     _remove_path(media / rel)
+        if task.rel_dir:
             _remove_empty_dirs(media, task.rel_dir)
         # Metadata keys and the library folder each one describes. The title folder's key is
         # its bare name; it sits right under the movies or shows folder.
